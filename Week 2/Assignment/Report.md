@@ -99,7 +99,3 @@ $$I(r) = \left(1 + \frac{r^2}{\alpha^2}\right)^{-\beta}, \qquad \alpha = \frac{\
 ![Twelve simulated lenses with foreground lens light and a Moffat PSF](assets/lens_light_moffat_grid.png)
 
 Those two omissions are the main reason a network trained purely on clean baseline images will have a harder time once real SLACS observations are introduced later.
-
-## Files and next step
-
-The generated .npz files sit in Colab's temporary data/ folder and are best backed up to Google Drive or regenerated from seeds 1, 2, and 3 instead of being pushed directly to Git. Commit the small settings JSON files and the assets/ images alongside this README, and add data/*.npz to .gitignore. The next notebook trains the baseline CNN on data/train.npz and uses the saved extras array to check which kinds of lenses cause the largest errors.
