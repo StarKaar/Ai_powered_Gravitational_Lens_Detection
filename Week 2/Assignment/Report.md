@@ -132,62 +132,58 @@ Those two omissions are the main reason a network trained purely on clean baseli
 
 # Part 2, Predicting Lens Parameters with a Custom CNN
 
-In this part of the assignment, I built and trained a custom convolutional neural network in PyTorch (`cnn training.ipynb`) to recover the 7 strong gravitational lensing parameters directly from simulated 96 x 96 lens images, with a primary focus on predicting the Einstein radius (`theta_E`). Rather than copying the reference ResNet architecture, I designed a straightforward sequential CNN with strided convolutions and a fully connected regression head.
+For this part of the assignment, I built and trained my own convolutional neural network in PyTorch (cnn training.ipynb) to predict the 7 gravitational lensing parameters directly from the simulated 96 x 96 images, with the main goal of recovering the Einstein radius (theta_E). Instead of reusing the reference ResNet, I put together a simpler sequential CNN with strided convolutions and a fully connected regression head.
 
 ## Data loading and preprocessing
 
-The model was trained on a 1,000-image subset of the simulated dataset (`data/train.npz`), validated on `data/val.npz`, and evaluated on `data/test.npz`, using a T4 GPU in Google Colab (`cuda`). Each image has a shape of `(1, 96, 96)` and corresponds to 7 labels: `theta_E`, `e1`, `e2`, `center_x`, `center_y`, `gamma1`, and `gamma2`.
+I trained the network on 1,000 images from data/train.npz, validated on data/val.npz, and tested on data/test.npz using a T4 GPU in Google Colab. Each input image has a single channel of size 96 x 96 and comes with 7 labels: theta_E, e1, e2, center_x, center_y, gamma1, and gamma2.
 
-Two preprocessing steps were applied before feeding data into the network:
-- Each image was normalized individually by subtracting its median pixel value and dividing by its standard deviation (plus `1e-6` for numerical stability). This forces the network to focus on arc geometry rather than overall brightness.
-- All 7 target labels were standardized to zero mean and unit variance using only the training set statistics. Without this, larger-scale parameters like `theta_E` would dominate the loss over smaller ones like external shear.
+Before feeding the data into the model, I kept the two preprocessing steps from the pipeline:
+- Each image is normalized on its own by subtracting its median pixel value and dividing by its standard deviation (plus 1e-6 to avoid division by zero). This pushes the network to pay attention to the geometry of the arcs instead of overall image brightness.
+- The 7 target labels are scaled to zero mean and unit variance using only the training set statistics. Without scaling, larger parameters like theta_E would dominate the loss and drown out smaller ones like shear.
 
-Data loaders used a batch size of 128 for training (shuffled) and 512 for validation.
+I used a batch size of 128 with shuffling for training and a batch size of 512 for validation.
 
 ## Network architecture
 
-I implemented `CustomLensCNN`, a 6-layer convolutional backbone without residual skip connections, totaling 5,332,647 trainable parameters. Spatial downsampling is handled via stride-2 convolutions instead of max-pooling layers so the network can learn how to reduce resolution while preserving fine arc positions.
+I implemented CustomLensCNN as a 6-layer convolutional backbone without residual skip connections, which comes out to 5,332,647 trainable parameters. Rather than using max-pooling layers, I used stride-2 convolutions to downsample the feature maps while letting the network learn how to preserve the positions of the lensed arcs.
 
-- Conv1: `1 -> 32` channels, 3x3 kernel, padding 1, BatchNorm, ReLU
-- Conv2: `32 -> 32` channels, 3x3 kernel, padding 1, BatchNorm, ReLU
-- Conv3: `32 -> 64` channels, 3x3 kernel, stride 2, padding 1 (`96x96 -> 48x48`), BatchNorm, ReLU
-- Conv4: `64 -> 128` channels, 3x3 kernel, stride 2, padding 1 (`48x48 -> 24x24`), BatchNorm, ReLU
-- Conv5: `128 -> 128` channels, 3x3 kernel, stride 2, padding 1 (`24x24 -> 12x12`), BatchNorm, ReLU
-- Conv6: `128 -> 256` channels, 3x3 kernel, stride 2, padding 1 (`12x12 -> 6x6`), BatchNorm, ReLU
-- Regression head: Flatten (`256 * 6 * 6 = 9,216`) -> Linear(`9216 -> 512`) -> BatchNorm1d -> ReLU -> Dropout(`0.3`) -> Linear(`512 -> 128`) -> ReLU -> Linear(`128 -> 7`)
+- Conv1: 1 to 32 channels, 3x3 kernel, padding 1, BatchNorm, ReLU
+- Conv2: 32 to 32 channels, 3x3 kernel, padding 1, BatchNorm, ReLU
+- Conv3: 32 to 64 channels, 3x3 kernel, stride 2, padding 1 (96x96 to 48x48), BatchNorm, ReLU
+- Conv4: 64 to 128 channels, 3x3 kernel, stride 2, padding 1 (48x48 to 24x24), BatchNorm, ReLU
+- Conv5: 128 to 128 channels, 3x3 kernel, stride 2, padding 1 (24x24 to 12x12), BatchNorm, ReLU
+- Conv6: 128 to 256 channels, 3x3 kernel, stride 2, padding 1 (12x12 to 6x6), BatchNorm, ReLU
+- Regression head: Flatten (256 x 6 x 6 = 9,216) to Linear (9216 to 512), BatchNorm1d, ReLU, Dropout (0.3), Linear (512 to 128), ReLU, Linear (128 to 7)
 
 ## Training setup and loss curves
 
-The model was trained for 30 epochs (taking roughly 1 second per epoch, or 28 seconds total on the T4 GPU) using:
-- Loss function: Mean Squared Error (MSE)
-- Optimizer: AdamW (`lr = 1e-3`, `weight_decay = 1e-4`)
-- Learning rate schedule: OneCycleLR peaking at `1e-3`
-- Gradient clipping: max norm of `5.0`
+I trained the model for 30 epochs, taking about 1 second per epoch (28 seconds total on the T4 GPU), with mean squared error loss, AdamW (learning rate 1e-3, weight decay 1e-4), a OneCycleLR scheduler peaking at 1e-3, and gradient clipping at a max norm of 5.0.
 
 ![Training and validation MSE loss curves over 30 epochs](assets/loss_curves.png)
 
-Looking at the training progression, the model fit the training set very quickly—training loss dropped from `0.7042` at epoch 0 to `0.0925` by epoch 4, and finished at `0.0298` by epoch 29. However, validation loss started around `1.0305`, climbed slightly to `1.1103` by epoch 7, and settled at `1.0564` at the end of training. Validation RMS error for `theta_E` hovered between `0.427` and `0.445` arcsec across the run.
+The training loss dropped quickly from 0.7042 at epoch 0 down to 0.0925 by epoch 4, and eventually finished at 0.0298 by epoch 29. Validation loss did not follow it down. It started at 1.0305, rose to 1.1103 by epoch 7, and ended at 1.0564. Validation RMS error for theta_E stayed mostly flat between 0.427 and 0.445 arcsec throughout the run.
 
 ## Test set evaluation
 
-After training, I evaluated the model on the unseen test set and unscaled the predictions back to their original physical units.
+Once training finished, I ran the model on the unseen test set and unscaled the outputs back to their physical units.
 
 ![Predicted versus true values for all 7 lens parameters on the test set](assets/pred_vs_true.png)
 
 | Parameter | Test RMS error |
 | --- | --- |
-| `theta_E` | 0.4454 arcsec |
-| `e1` | 0.0916 |
-| `e2` | 0.1141 |
-| `center_x` | 0.0934 |
-| `center_y` | 0.0965 |
-| `gamma1` | 0.0922 |
-| `gamma2` | 0.1133 |
+| theta_E | 0.4454 arcsec |
+| e1 | 0.0916 |
+| e2 | 0.1141 |
+| center_x | 0.0934 |
+| center_y | 0.0965 |
+| gamma1 | 0.0922 |
+| gamma2 | 0.1133 |
 
-For `theta_E`, the final test RMS error was 0.4454 arcsec. The scatter plots show that predictions tend to stay clustered around the mean rather than tracking tightly along the true diagonal line.
+The final test RMS error on theta_E came out to 0.4454 arcsec. Looking at the predicted versus true plots, the points bunch up near the average instead of following the dashed diagonal line closely.
 
 ## Difficulties encountered
 
-The biggest challenge in this run was severe overfitting. With over 5.3 million parameters—most of them inside the dense `9216 -> 512` linear layer—and only 1,000 training images loaded in this Colab session, the network effectively memorized the training set within the first 5 epochs. Adding Dropout (`0.3`) and weight decay (`1e-4`) was not enough to close the gap between the `0.0298` training loss and `1.0564` validation loss.
+The main issue I ran into was heavy overfitting. Because the network has over 5.3 million parameters (most of them sitting in the large 9216 to 512 dense layer) and this Colab run only used 1,000 training images, it essentially memorized the training set within the first 5 epochs. Dropout at 0.3 and weight decay at 1e-4 were not enough to keep the validation loss from pulling away from the training loss.
 
-In addition, using a plain sequential CNN without skip connections makes gradient flow slightly less forgiving than in a ResNet, and flattening directly to a large linear layer removes spatial structure that is otherwise useful for estimating lensing radius and shear. Training on the full 50,000-image dataset from Part 1, replacing the flatten-and-dense layer with global average pooling to cut down the parameter count, and adding physics-aware data augmentations (flips and rotations with matching label transforms) would be the clearest next steps to bring down the test RMS error.
+Going without residual skip connections also makes the network a bit harder to optimize than a ResNet, and flattening straight into a dense layer loses spatial information that helps when measuring arc radius and shear. Training on the full 50,000-image dataset from Part 1, swapping the flatten-and-dense layer for global average pooling to cut down the parameter count, and adding flips and rotations (with matching label updates) would be the most practical ways to bring down the test RMS error.
