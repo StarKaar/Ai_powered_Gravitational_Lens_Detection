@@ -1,0 +1,105 @@
+# Week 2, Part 1: Strong Lens Dataset Generation
+
+This notebook (dataset creation.ipynb) builds the simulated strong gravitational lens dataset we will use to train our network. Using lenstronomy, each image starts from a sampled set of lens and source parameters, renders what the system would look like through Hubble, adds noise, and stores the image together with the exact parameters used to create it.
+
+Because the target test set in Week 4 consists of real Hubble ACS lenses from SLACS, the image scale and Einstein radius range are chosen to match that regime. The baseline dataset generated here keeps foreground lens light turned off and uses a Gaussian PSF.
+
+## Dataset splits and seeds
+
+All splits were generated on a Python 3 Google Colab CPU runtime at roughly 14.1 ms per image, taking about 16 minutes total for the three main sets. Each split uses its own NumPy default_rng seed so images never overlap across train, validation, and test, and each individual image draws its own noise seed from that split's random generator.
+
+| Split | Images | Seed | Time |
+| --- | --- | --- | --- |
+| Smoke test (data/smoke.npz) | 50 | 0 | 1 s |
+| Train (data/train.npz) | 50,000 | 1 | 815 s |
+| Validation (data/val.npz) | 5,000 | 2 | 81 s |
+| Test (data/test.npz) | 5,000 | 3 | 81 s |
+
+A matching JSON file is saved alongside every archive (smoke_settings.json, train_settings.json, val_settings.json, and test_settings.json) recording the sample count, seed, lens_light and psf_moffat flags, image dimensions, pixel scale, exposure time, label names, and wall-clock runtime.
+
+## How the images are made
+
+Each cutout is configured to match Hubble ACS sampling and then degraded with both photon counting noise and sky/detector background noise.
+
+- Image size: 96 x 96 pixels (4.8 x 4.8 arcsec field of view)
+- Pixel scale: 0.05 arcsec per pixel
+- Exposure time: 2000.0 s (used for Poisson photon noise)
+- Supersampling factor: 2
+- Lens mass model: SIE plus external shear anchored at (0.0, 0.0)
+- Source and lens light profiles: elliptical Sersic (lens light amplitude fixed to 0.0 in the baseline)
+- Baseline PSF: Gaussian truncated at 5
+- Noise model: Poisson photon noise plus Gaussian background noise
+
+![Single simulated lens shown without and with noise](assets/single_lens_noise.png)
+
+The comparison above uses seed 1 (theta_E = 1.317, e1 = 0.123, e2 = 0.05, gamma1 = -0.065, gamma2 = 0.045, center_x = -0.008, center_y = 0.033) to show how photon and background noise affect the visibility of the lensed arcs.
+
+## Sample baseline lenses
+
+To inspect variety across the prior, the notebook plots 12 random baseline lenses drawn with seed 2 using an arcsinh stretch (arcsinh of image divided by 0.02) so dimmer arcs remain visible.
+
+![Grid of twelve random baseline simulated lenses](assets/baseline_grid.png)
+
+Some draws produce bright, nearly complete rings, while others leave fainter or partial arcs depending on source brightness, noise level, and how close the source lands to the lens center.
+
+## Parameter ranges
+
+The seven predicted labels describe the lensing mass geometry, and the remaining parameters control the source galaxy, observing noise, blur, and optional lens galaxy light.
+
+### Labels predicted by the network
+
+| Parameter | Distribution |
+| --- | --- |
+| theta_E | Uniform(0.6, 2.0) arcsec |
+| e1, e2 | Normal(0, 0.15), clipped to [-0.4, 0.4] |
+| gamma1, gamma2 | Normal(0, 0.05) |
+| center_x, center_y | Uniform(-0.05, 0.05) arcsec |
+
+### Other sampled parameters
+
+| Parameter | Distribution |
+| --- | --- |
+| src_x, src_y | Uniform inside a disk of radius half of theta_E around the lens center |
+| src_R | Uniform(0.08, 0.4) arcsec |
+| src_n | Uniform(0.7, 3.0) |
+| src_e1, src_e2 | Normal(0, 0.15) |
+| src_amp | 10^Uniform(0.6, 1.8), about 3.98 to 63.10 |
+| bkg_rms | Uniform(0.006, 0.02) |
+| fwhm | Uniform(0.08, 0.12) arcsec |
+| ll_amp (optional) | 0.0 in baseline; 10^Uniform(1.0, 2.3) when lens light is on |
+| ll_R (optional) | Uniform(0.6, 2.0) arcsec |
+| ll_n (optional) | Uniform(3.0, 5.0) |
+
+## What each archive contains
+
+| Array | Shape | Description |
+| --- | --- | --- |
+| images | (N, 1, 96, 96) | Simulated noisy lens cutouts (float32) |
+| labels | (N, 7) | theta_E, e1, e2, gamma1, gamma2, center_x, center_y (float32) |
+| label_names | (7,) | Names of the 7 label columns |
+| extras | (N, 5) | src_amp, bkg_rms, fwhm, src_x, src_y for error analysis (float32) |
+| extra_names | (5,) | Names of the 5 extra columns |
+
+## Checking the training set
+
+After generation finishes, the notebook loads data/train.npz and checks the array shapes, confirming (50000, 1, 96, 96) for images and (50000, 7) for labels, then plots 40-bin histograms across all seven targets to verify they follow the configured sampling ranges.
+
+![Forty-bin histograms for the seven labels in the training set](assets/train_label_distributions.png)
+
+## What the baseline leaves out
+
+Two features seen in real Hubble images are intentionally absent from these baseline simulations:
+
+1. Light from the foreground lens galaxy. In the baseline run, ll_amp is set to 0.0 so only the background source arcs are visible. Real Hubble images have a bright lens galaxy sitting directly in the center on top of the arcs, which hides faint rings and counter-images. When enabled in the notebook, lens light uses an elliptical Sersic profile centered on the lens mass with ellipticity set to e1/2 and e2/2.
+
+2. Wider PSF wings than a Gaussian. The baseline blurs images with a Gaussian PSF truncated at 5. Real Hubble optics scatter light further away from the core, creating heavier wings. The notebook provides an optional 31 x 31 pixel Moffat kernel with beta = 2.5 to approximate that behavior:
+
+$$I(r) = \left(1 + \frac{r^2}{\alpha^2}\right)^{-\beta}, \qquad \alpha = \frac{\text{FWHM}}{2\sqrt{2^{1/\beta} - 1}}$$
+
+![Twelve simulated lenses with foreground lens light and a Moffat PSF](assets/lens_light_moffat_grid.png)
+
+Those two omissions are the main reason a network trained purely on clean baseline images will have a harder time once real SLACS observations are introduced later.
+
+## Files and next step
+
+The generated .npz files sit in Colab's temporary data/ folder and are best backed up to Google Drive or regenerated from seeds 1, 2, and 3 instead of being pushed directly to Git. Commit the small settings JSON files and the assets/ images alongside this README, and add data/*.npz to .gitignore. The next notebook trains the baseline CNN on data/train.npz and uses the saved extras array to check which kinds of lenses cause the largest errors.
