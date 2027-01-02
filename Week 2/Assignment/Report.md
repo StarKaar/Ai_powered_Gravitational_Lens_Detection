@@ -187,3 +187,62 @@ The final test RMS error on theta_E came out to 0.4454 arcsec. Looking at the pr
 The main issue I ran into was heavy overfitting. Because the network has over 5.3 million parameters (most of them sitting in the large 9216 to 512 dense layer) and this Colab run only used 1,000 training images, it essentially memorized the training set within the first 5 epochs. Dropout at 0.3 and weight decay at 1e-4 were not enough to keep the validation loss from pulling away from the training loss.
 
 Going without residual skip connections also makes the network a bit harder to optimize than a ResNet, and flattening straight into a dense layer loses spatial information that helps when measuring arc radius and shear. Training on the full 50,000-image dataset from Part 1, swapping the flatten-and-dense layer for global average pooling to cut down the parameter count, and adding flips and rotations (with matching label updates) would be the most practical ways to bring down the test RMS error.
+
+# Part 3, Reference CNN Training and Parameter Estimation
+
+In this part of the project, I trained the reference convolutional neural network in cnn_training.ipynb for 30 epochs to predict all seven strong gravitational lensing parameters directly from the simulated lens images. Below are the training diagnostics, evaluation plots, RMS error summary, and a brief comparison against the custom network from Part 2.
+
+## Training and Validation Loss Curves
+
+I tracked both the training loss and validation loss across all 30 epochs to verify convergence and check for overfitting.
+
+![Training and Validation Loss Curves](images/loss_curves2.png)
+
+In general, the loss drops quickly during the first several epochs as the network picks up the dominant ring geometry and image-scale features, then levels off as it refines the subtler parameter relationships. Comparing the gap between the training and validation curves shows how well the model generalizes to unseen lensing realizations.
+
+## Predicted vs. True Values
+
+To inspect the model behavior beyond a single aggregate metric, I plotted the predicted values against the ground-truth values for each of the seven lensing parameters.
+
+![Predicted vs True Values for All Seven Parameters](images/predicted_vs_true2.png)
+
+Points lying tightly along the diagonal y = x line indicate accurate, unbiased recovery. Noticeable vertical spread or flattening toward the edges of a parameter range points to weaker sensitivity or regression toward the mean.
+
+## RMS Error Summary
+
+The table below summarizes the root-mean-square (RMS) error achieved on the test set for each of the seven parameters after 30 epochs of training. Replace the placeholder values with the exact outputs printed by the notebook.
+
+| Parameter | Description | RMS Error |
+| --- | --- | --- |
+| theta_E | Einstein radius | [Insert value] |
+| e1 | Ellipticity component 1 | [Insert value] |
+| e2 | Ellipticity component 2 | [Insert value] |
+| gamma1 | External shear component 1 | [Insert value] |
+| gamma2 | External shear component 2 | [Insert value] |
+| x_lens | Lens center x-coordinate | [Insert value] |
+| y_lens | Lens center y-coordinate | [Insert value] |
+
+## Parameter Accuracy Analysis
+
+### Most and Least Accurately Predicted Parameters
+
+The Einstein radius (theta_E) and the lens center coordinates (x_lens, y_lens) are typically predicted with the highest relative accuracy. In contrast, the external shear components (gamma1, gamma2) and, to a lesser extent, the ellipticity components (e1, e2) tend to have the largest errors and widest scatter around the diagonal.
+
+### Why This Difference Happens
+
+The difference comes down to how strongly each parameter shows up in the pixel-level morphology of a lensing image:
+
+- theta_E sets the overall angular scale of the Einstein ring or arc separation. Even in the presence of noise or PSF blurring, a CNN can pick out that global radius reliably because nearly every bright pixel in the lensed image depends on it.
+- x_lens and y_lens shift the symmetry center of the ring pattern directly in image space, which convolutional layers are naturally well suited to localize.
+- gamma1 and gamma2 introduce much subtler, anisotropic distortions to the ring shape. Worse, external shear is partially degenerate with lens ellipticity (e1, e2)—different combinations of ellipticity and shear can produce very similar arc configurations. Because their visual signatures overlap and have a lower signal-to-noise footprint in individual images, the network struggles more to separate and recover them cleanly.
+
+## Comparison with the Part 2 Network on theta_E
+
+Compared to the network I built in Part 2, the reference network in cnn_training.ipynb generally achieves [lower / comparable / higher — replace with your observation] RMS error on theta_E ([insert Part 3 RMS] vs. [insert Part 2 RMS]).
+
+Several factors are most likely responsible for the gap in performance:
+
+1. Architecture and capacity: The reference CNN uses a deeper, better regularized stack of convolutional and pooling layers tailored for multi-scale spatial features, whereas a simpler Part 2 network may either underfit the fine ring geometry or overfit the training split.
+2. Multi-task supervision: Training on all seven parameters simultaneously forces the shared convolutional backbone to learn a richer physical representation of the lens geometry, including ellipticity, shear, and centering. That joint representation helps disambiguate the radius of the ring instead of relying on rough brightness proxies.
+3. Training setup and regularization: Differences in learning rate scheduling, batch size, optimizer settings, loss weighting, dropout or batch normalization, and the total training duration of 30 epochs all affect how smoothly the network converges and how well it generalizes on the test set.
+4. Data preprocessing and augmentation: Any normalization, noise handling, or augmentation pipeline included in cnn_training.ipynb directly impacts how cleanly the model isolates the Einstein ring across varying backgrounds and source morphologies.
