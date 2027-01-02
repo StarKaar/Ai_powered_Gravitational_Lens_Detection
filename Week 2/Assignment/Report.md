@@ -210,17 +210,19 @@ Points lying tightly along the diagonal y = x line indicate accurate, unbiased r
 
 ## 3. RMS Error Summary
 
-The table below summarizes the root-mean-square (RMS) error achieved on the test set for each of the seven parameters after 30 epochs of training. Replace the placeholder values with the exact outputs printed by the notebook.
+![RMS error against lens parameters](assets/RMS2.png)
+
+The table below summarizes the root mean square error achieved on the test set for each of the seven parameters after 30 epochs of training. Replace the placeholder values with the exact outputs printed by the notebook.
 
 | Parameter | Description | RMS Error |
 | --- | --- | --- |
-| theta_E | Einstein radius | [Insert value] |
-| e1 | Ellipticity component 1 | [Insert value] |
-| e2 | Ellipticity component 2 | [Insert value] |
-| gamma1 | External shear component 1 | [Insert value] |
-| gamma2 | External shear component 2 | [Insert value] |
-| x_lens | Lens center x-coordinate | [Insert value] |
-| y_lens | Lens center y-coordinate | [Insert value] |
+| theta_E | Einstein radius | 0.0452 |
+| e1 | Ellipticity component 1 | 0.0580 |
+| e2 | Ellipticity component 2 | 0.0590 |
+| gamma1 | External shear component 1 | 0.0299 |
+| gamma2 | External shear component 2 | 0.0320 |
+| x_lens | Lens center x-coordinate | 0.0251 |
+| y_lens | Lens center y-coordinate | 0.0251 |
 
 ## 4. Parameter Accuracy Analysis
 
@@ -234,15 +236,15 @@ The difference comes down to how strongly each parameter shows up in the pixel-l
 
 - theta_E sets the overall angular scale of the Einstein ring or arc separation. Even in the presence of noise or PSF blurring, a CNN can pick out that global radius reliably because nearly every bright pixel in the lensed image depends on it.
 - x_lens and y_lens shift the symmetry center of the ring pattern directly in image space, which convolutional layers are naturally well suited to localize.
-- gamma1 and gamma2 introduce much subtler, anisotropic distortions to the ring shape. Worse, external shear is partially degenerate with lens ellipticity (e1, e2)—different combinations of ellipticity and shear can produce very similar arc configurations. Because their visual signatures overlap and have a lower signal-to-noise footprint in individual images, the network struggles more to separate and recover them cleanly.
+- gamma1 and gamma2 introduce much subtler, anisotropic distortions to the ring shape. Worse, external shear is partially degenerate with lens ellipticity (e1, e2)—different combinations of ellipticity and shear can produce very similar arc configurations. Because their visual signatures overlap and have a lower signal to noise footprint in individual images, the network struggles more to separate and recover them cleanly.
 
 ## 5. Comparison with the Part 2 Network on theta_E
 
-Compared to the network I built in Part 2, the reference network in cnn_training.ipynb generally achieves [lower / comparable / higher — replace with your observation] RMS error on theta_E ([insert Part 3 RMS] vs. [insert Part 2 RMS]).
+Compared to the network I built in Part 2, the reference network in cnn_training.ipynb generally achieves higher RMS error on theta_E (0.0452 vs. 0.4454).
 
 Several factors are most likely responsible for the gap in performance:
 
-1. Architecture and capacity: The reference CNN uses a deeper, better regularized stack of convolutional and pooling layers tailored for multi-scale spatial features, whereas a simpler Part 2 network may either underfit the fine ring geometry or overfit the training split.
-2. Multi-task supervision: Training on all seven parameters simultaneously forces the shared convolutional backbone to learn a richer physical representation of the lens geometry, including ellipticity, shear, and centering. That joint representation helps disambiguate the radius of the ring instead of relying on rough brightness proxies.
-3. Training setup and regularization: Differences in learning rate scheduling, batch size, optimizer settings, loss weighting, dropout or batch normalization, and the total training duration of 30 epochs all affect how smoothly the network converges and how well it generalizes on the test set.
-4. Data preprocessing and augmentation: Any normalization, noise handling, or augmentation pipeline included in cnn_training.ipynb directly impacts how cleanly the model isolates the Einstein ring across varying backgrounds and source morphologies.
+1. Architecture and capacity : The reference CNN uses a deeper, better regularized stack of convolutional and pooling layers tailored for multi scale spatial features, whereas a simpler Part 2 network may either underfit the fine ring geometry or overfit the training split.
+2. Multi task supervision : Training on all seven parameters simultaneously forces the shared convolutional backbone to learn a richer physical representation of the lens geometry, including ellipticity, shear, and centering. That joint representation helps disambiguate the radius of the ring instead of relying on rough brightness proxies.
+3. Training setup and regularization : Differences in learning rate scheduling, batch size, optimizer settings, loss weighting, dropout or batch normalization, and the total training duration of 30 epochs all affect how smoothly the network converges and how well it generalizes on the test set.
+4. Data preprocessing and augmentation : Any normalization, noise handling, or augmentation pipeline included in cnn_training.ipynb directly impacts how cleanly the model isolates the Einstein ring across varying backgrounds and source morphologies.
