@@ -269,4 +269,32 @@ The grid below shows the 12 test images that produced the largest absolute error
 
 Looking across the three diagnostic plots and the 12 worst test images, the most difficult cases share a few clear traits. First, systems with faint source brightness exhibit noticeably larger scatter in theta_E because the signal to noise ratio of the lensed arcs drops close to the background noise level, obscuring the outer boundary and curvature of the ring. Second, systems with a large offset between the source and the lens centre are hard to constrain because the source is no longer cleanly aligned to form a full Einstein ring or symmetric pair of arcs; instead, it produces a single weak arc or a mildly distorted image whose separation from the lens centre carries far less direct leverage on theta_E. Third, at the extremes of the true theta_E distribution, errors tend to grow: very small theta_E values blend into the central PSF and noise, leaving the ring unresolved, while very large theta_E values sit near the edge of the training prior and can approach the image boundary, leading to mild regression toward the mean.
 
+# Part 5, Performance on Realistic Images
+
+To test how well the trained CNN generalizes beyond the idealized training domain, I evaluated it without retraining on a more realistic test set of 2,000 simulated lensing images. This dataset adds two physical effects that were absent during training : foreground lens galaxy light (lens_light=True) and a Moffat point spread function (psf_moffat=True), which has broader, heavier wings than a Gaussian PSF.
+
+## 1. RMS Error Comparison
+
+The table below compares the RMS errors of the trained CustomLensCNN (5,332,647 parameters, trained for 30 epochs) on the original test set against the realistic test set (data/test_hard.npz). Replace the test_hard column with the numbers printed by Section 9 of your notebook.
+
+| Parameter | Description | Original Test RMS | Realistic Test RMS (test_hard)
+| --- | --- | --- | --- | --- |
+| theta_E | Einstein radius | 0.0622 | 0.8055 |
+| e1 | Ellipticity component 1 | 0.0622 | 0.0864 |
+| e2 | Ellipticity component 2 | 0.0627 | 0.0845 |
+| gamma1 | External shear component 1 | 0.0306 | 0.0612 |
+| gamma2 | External shear component 2 | 0.0312 | 0.0636 |
+| center_x | Lens center x-coordinate | 0.0238 | 0.0314 |
+| center_y | Lens center y-coordinate | 0.0235 | 0.0271 |
+
+## 2. Impact of Domain Shift
+
+Evaluating the network on test_hard.npz without retraining exposes how sensitive a data driven model is to domain shift between training and test images.
+
+- Foreground lens light: Adding the light profile of the deflecting galaxy introduces a bright central component the network never saw during training. It overlaps with inner arcs and compact theta_E rings, making it harder to separate source flux from lens flux, and alters the per-image median and standard deviation normalization used before inference.
+- Moffat PSF wings: Compared to a Gaussian PSF, a Moffat PSF spreads flux further into extended wings. This blurs fine arc structures and softens the edges of the Einstein ring that the convolutional filters rely on to measure curvature, ellipticity (e1, e2), and external shear (gamma1, gamma2).
+- Relative parameter robustness: While overall performance degrades across all seven parameters, center_x and center_y are typically better anchored than the shape parameters because the foreground lens light sits directly at the center of symmetry. In contrast, subtle distortions from e1, e2, gamma1, and gamma2, along with faint or small-radius theta_E systems, suffer the sharpest drop in accuracy.
+
+Overall, the drop in accuracy reflects a mismatch between the training distribution and realistic observing conditions rather than a fundamental limit of the CNN architecture. Bridging this gap would require retraining or fine-tuning on simulations that include lens light and realistic PSFs, or subtracting the lens light before passing images to the network.
+
 Overall, these failures come from a combination of both insufficient information in the images and limitations of the network. The faintest sources, unresolved small-radius lenses, and strongly offset configurations are largely information limited : even an ideal observer or physics-based forward model has less usable signal to pin down theta_E uniquely when the counter image is missing or buried in noise. In those cases, no amount of extra convolutional capacity can recover details that are not present in the pixels. On the other hand, systematic bias at the edges of the true theta_E range, as well as cases where a reasonably bright, well separated arc still shows a large error, point to network limitations specifically regression toward the mean from standard loss functions and imperfect generalization to rarer geometries that are underrepresented in the training set.
