@@ -130,11 +130,11 @@ The regression predictions for $\theta_E$ successfully cluster along the ideal $
 
 Those two omissions are the main reason a network trained purely on clean baseline images will have a harder time once real SLACS observations are introduced later.
 
-# Part 2, Predicting Lens Parameters with a Custom CNN
+## 4. Predicting Lens Parameters with a Custom CNN
 
 For this part of the assignment, I built and trained my own convolutional neural network in PyTorch (cnn training.ipynb) to predict the 7 gravitational lensing parameters directly from the simulated 96 x 96 images, with the main goal of recovering the Einstein radius (theta_E). Instead of reusing the reference ResNet, I put together a simpler sequential CNN with strided convolutions and a fully connected regression head.
 
-## Data loading and preprocessing
+## 5. Data loading and preprocessing
 
 I trained the network on 1,000 images from data/train.npz, validated on data/val.npz, and tested on data/test.npz using a T4 GPU in Google Colab. Each input image has a single channel of size 96 x 96 and comes with 7 labels: theta_E, e1, e2, center_x, center_y, gamma1, and gamma2.
 
@@ -144,7 +144,7 @@ Before feeding the data into the model, I kept the two preprocessing steps from 
 
 I used a batch size of 128 with shuffling for training and a batch size of 512 for validation.
 
-## Network architecture
+## 6. Network architecture
 
 I implemented CustomLensCNN as a 6-layer convolutional backbone without residual skip connections, which comes out to 5,332,647 trainable parameters. Rather than using max-pooling layers, I used stride-2 convolutions to downsample the feature maps while letting the network learn how to preserve the positions of the lensed arcs.
 
@@ -156,7 +156,7 @@ I implemented CustomLensCNN as a 6-layer convolutional backbone without residual
 - Conv6: 128 to 256 channels, 3x3 kernel, stride 2, padding 1 (12x12 to 6x6), BatchNorm, ReLU
 - Regression head: Flatten (256 x 6 x 6 = 9,216) to Linear (9216 to 512), BatchNorm1d, ReLU, Dropout (0.3), Linear (512 to 128), ReLU, Linear (128 to 7)
 
-## Training setup and loss curves
+## 7. Training setup and loss curves
 
 I trained the model for 30 epochs, taking about 1 second per epoch (28 seconds total on the T4 GPU), with mean squared error loss, AdamW (learning rate 1e-3, weight decay 1e-4), a OneCycleLR scheduler peaking at 1e-3, and gradient clipping at a max norm of 5.0.
 
@@ -164,7 +164,7 @@ I trained the model for 30 epochs, taking about 1 second per epoch (28 seconds t
 
 The training loss dropped quickly from 0.7042 at epoch 0 down to 0.0925 by epoch 4, and eventually finished at 0.0298 by epoch 29. Validation loss did not follow it down. It started at 1.0305, rose to 1.1103 by epoch 7, and ended at 1.0564. Validation RMS error for theta_E stayed mostly flat between 0.427 and 0.445 arcsec throughout the run.
 
-## Test set evaluation
+## 8. Test set evaluation
 
 Once training finished, I ran the model on the unseen test set and unscaled the outputs back to their physical units.
 
@@ -182,7 +182,7 @@ Once training finished, I ran the model on the unseen test set and unscaled the 
 
 The final test RMS error on theta_E came out to 0.4454 arcsec. Looking at the predicted versus true plots, the points bunch up near the average instead of following the dashed diagonal line closely.
 
-## Difficulties encountered
+## 9. Difficulties encountered
 
 The main issue I ran into was heavy overfitting. Because the network has over 5.3 million parameters (most of them sitting in the large 9216 to 512 dense layer) and this Colab run only used 1,000 training images, it essentially memorized the training set within the first 5 epochs. Dropout at 0.3 and weight decay at 1e-4 were not enough to keep the validation loss from pulling away from the training loss.
 
@@ -192,23 +192,23 @@ Going without residual skip connections also makes the network a bit harder to o
 
 In this part of the project, I trained the reference convolutional neural network in cnn_training.ipynb for 30 epochs to predict all seven strong gravitational lensing parameters directly from the simulated lens images. Below are the training diagnostics, evaluation plots, RMS error summary, and a brief comparison against the custom network from Part 2.
 
-## Training and Validation Loss Curves
+## 1. Training and Validation Loss Curves
 
 I tracked both the training loss and validation loss across all 30 epochs to verify convergence and check for overfitting.
 
-![Training and Validation Loss Curves](images/loss_curves2.png)
+![Training and Validation Loss Curves](assets/loss_curves2.png)
 
 In general, the loss drops quickly during the first several epochs as the network picks up the dominant ring geometry and image-scale features, then levels off as it refines the subtler parameter relationships. Comparing the gap between the training and validation curves shows how well the model generalizes to unseen lensing realizations.
 
-## Predicted vs. True Values
+## 2. Predicted vs. True Values
 
-To inspect the model behavior beyond a single aggregate metric, I plotted the predicted values against the ground-truth values for each of the seven lensing parameters.
+To inspect model behavior beyond a single aggregate metric, I plotted predicted values against the ground truth for each of the seven lensing parameters.
 
-![Predicted vs True Values for All Seven Parameters](images/predicted_vs_true2.png)
+![Predicted vs True Values for All Seven Parameters](assets/predicted_vs_true2.png)
 
 Points lying tightly along the diagonal y = x line indicate accurate, unbiased recovery. Noticeable vertical spread or flattening toward the edges of a parameter range points to weaker sensitivity or regression toward the mean.
 
-## RMS Error Summary
+## 3. RMS Error Summary
 
 The table below summarizes the root-mean-square (RMS) error achieved on the test set for each of the seven parameters after 30 epochs of training. Replace the placeholder values with the exact outputs printed by the notebook.
 
@@ -222,7 +222,7 @@ The table below summarizes the root-mean-square (RMS) error achieved on the test
 | x_lens | Lens center x-coordinate | [Insert value] |
 | y_lens | Lens center y-coordinate | [Insert value] |
 
-## Parameter Accuracy Analysis
+## 4. Parameter Accuracy Analysis
 
 ### Most and Least Accurately Predicted Parameters
 
@@ -236,7 +236,7 @@ The difference comes down to how strongly each parameter shows up in the pixel-l
 - x_lens and y_lens shift the symmetry center of the ring pattern directly in image space, which convolutional layers are naturally well suited to localize.
 - gamma1 and gamma2 introduce much subtler, anisotropic distortions to the ring shape. Worse, external shear is partially degenerate with lens ellipticity (e1, e2)—different combinations of ellipticity and shear can produce very similar arc configurations. Because their visual signatures overlap and have a lower signal-to-noise footprint in individual images, the network struggles more to separate and recover them cleanly.
 
-## Comparison with the Part 2 Network on theta_E
+## 5. Comparison with the Part 2 Network on theta_E
 
 Compared to the network I built in Part 2, the reference network in cnn_training.ipynb generally achieves [lower / comparable / higher — replace with your observation] RMS error on theta_E ([insert Part 3 RMS] vs. [insert Part 2 RMS]).
 
