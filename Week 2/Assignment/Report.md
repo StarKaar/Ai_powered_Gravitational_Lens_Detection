@@ -248,3 +248,25 @@ Several factors are most likely responsible for the gap in performance:
 2. Multi task supervision : Training on all seven parameters simultaneously forces the shared convolutional backbone to learn a richer physical representation of the lens geometry, including ellipticity, shear, and centering. That joint representation helps disambiguate the radius of the ring instead of relying on rough brightness proxies.
 3. Training setup and regularization : Differences in learning rate scheduling, batch size, optimizer settings, loss weighting, dropout or batch normalization, and the total training duration of 30 epochs all affect how smoothly the network converges and how well it generalizes on the test set.
 4. Data preprocessing and augmentation : Any normalization, noise handling, or augmentation pipeline included in cnn_training.ipynb directly impacts how cleanly the model isolates the Einstein ring across varying backgrounds and source morphologies.
+
+# Part 4, Error Analysis of theta_E
+
+In this section, I examine how the prediction error in the Einstein radius (theta_E) from the reference CNN depends on three physical properties of each simulated test system: source brightness, the true value of theta_E, and the offset between the source and lens centre. I also inspect the 12 test images with the largest errors to separate network limitations from cases where the image itself lacks enough information.
+
+## 1. Error Dependencies
+
+To see where the reference CNN struggles most, I plotted the error in theta_E against each of the three physical quantities on the test set.
+
+![Error in theta_E vs Source Brightness](assets/theta_dependency.png)
+
+## 2. Test Images with the Largest Errors
+
+The grid below shows the 12 test images that produced the largest absolute errors in predicted theta_E, along with their true and predicted values for inspection.
+
+![12 Test Images with the Largest theta_E Errors](assets/top_12_worst_theta_E.png)
+
+## 3. Hardest Images and Error Sources
+
+Looking across the three diagnostic plots and the 12 worst test images, the most difficult cases share a few clear traits. First, systems with faint source brightness exhibit noticeably larger scatter in theta_E because the signal to noise ratio of the lensed arcs drops close to the background noise level, obscuring the outer boundary and curvature of the ring. Second, systems with a large offset between the source and the lens centre are hard to constrain because the source is no longer cleanly aligned to form a full Einstein ring or symmetric pair of arcs; instead, it produces a single weak arc or a mildly distorted image whose separation from the lens centre carries far less direct leverage on theta_E. Third, at the extremes of the true theta_E distribution, errors tend to grow: very small theta_E values blend into the central PSF and noise, leaving the ring unresolved, while very large theta_E values sit near the edge of the training prior and can approach the image boundary, leading to mild regression toward the mean.
+
+Overall, these failures come from a combination of both insufficient information in the images and limitations of the network. The faintest sources, unresolved small-radius lenses, and strongly offset configurations are largely information limited : even an ideal observer or physics-based forward model has less usable signal to pin down theta_E uniquely when the counter image is missing or buried in noise. In those cases, no amount of extra convolutional capacity can recover details that are not present in the pixels. On the other hand, systematic bias at the edges of the true theta_E range, as well as cases where a reasonably bright, well separated arc still shows a large error, point to network limitations specifically regression toward the mean from standard loss functions and imperfect generalization to rarer geometries that are underrepresented in the training set.
